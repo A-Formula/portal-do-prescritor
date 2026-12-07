@@ -10,7 +10,7 @@
   var norm = function (s) { return (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); };
   var LS_CFG = "afp-receituario-v1", LS_RX = "afp-receita-v1", LS_TOUR = "afp-tour-v1";
   // Fase de teste: tutorial em todo login. Depois da aprovação, trocar para false (volta a ser só no 1º acesso).
-  var TOUR_SEMPRE = true;
+  var TOUR_SEMPRE = false;
   function lsGet(k, d) { try { return JSON.parse(localStorage.getItem(k) || "null") || d; } catch (_) { return d; } }
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (_) { return false; } }
 
@@ -114,7 +114,7 @@
   /* ---------- montagem ---------- */
   function mount(el, getToken, access) {
     S.el = el; S.getToken = getToken; S.access = access || {}; S.pac = null; S.farm = null; S.pacId = null; S.farmId = "";
-    el.innerHTML = "";
+    el.innerHTML = '<div class="afp-loading" role="status" style="display:flex;flex-direction:column;align-items:center;gap:14px;padding:18vh 20px;color:#64748b;font:500 15px system-ui,sans-serif"><span style="width:34px;height:34px;border-radius:50%;border:3px solid currentColor;border-right-color:transparent;animation:afpspin .8s linear infinite"></span>Carregando o portal…<style>@keyframes afpspin{to{transform:rotate(360deg)}}</style></div>';
     // TRAVA: fora do piloto (403) ou com qualquer erro, o sistema some e a página fica exatamente como antes.
     function sair() { if (el.parentNode) el.parentNode.removeChild(el); }
     Promise.all([
@@ -123,7 +123,7 @@
     ]).then(function (x) {
       S.laminas = x[0].laminas || []; S.minhas = x[0].minhas || []; S.lojas = x[1] || []; invalidar();
       aplicarPerfil(x[0].perfil || {});
-      S.rx = lsGet(LS_RX, []);
+      S.rx = lsGet(LS_RX, []); var pv = lsGet(LS_RX + "-pac", null); if (pv) { S.pacId = pv.id || null; S.paciente = pv.nome || ""; }
       if (!S.perfil.consultorioCompleto) return viewConsultorio(false);   // 2ª etapa obrigatória
       render();
     }).catch(function (e) {
@@ -205,7 +205,7 @@
     });
     g(p.cep ? "c-num" : "c-cep").focus();
   }
-  function saveRx() { lsSet(LS_RX, S.rx); }
+  function saveRx() { lsSet(LS_RX, S.rx); lsSet(LS_RX + "-pac", { id: S.pacId, nome: S.paciente || "" }); }
 
   /* ---------- início + tutorial guiado ---------- */
   function irPara(tab) { S.tab = tab; S.open = null; render(); window.scrollTo({ top: S.el.getBoundingClientRect().top + scrollY - 90, behavior: "smooth" }); }
@@ -235,7 +235,7 @@
       { sel: ".afp-side nav", t: "Tudo fica neste menu", d: "Formulações, Meu receituário, Lâminas, Prescrever, Pacientes, Farmácias parceiras e o Modelo da receita." },
       { go: "formulas", sel: ".afp-search", t: "Busque uma fórmula", d: "Por ativo, condição ou nome. Os filtros refinam por forma e via." },
       { act: function () { var c = document.querySelector("#afp-view [data-det]"); if (c) c.click(); }, sel: ".afp-dlg #afp-rows", t: "Ajuste à vontade", d: "Ativos, doses, via e forma são editáveis. A fórmula original da lâmina não muda." },
-      { act: function () { var b = document.querySelector(".afp-dlg [data-save]"); if (b) { b.click(); simulou = true; } }, go: "prescrever", sel: ".afp-cart", t: "Pronto, está na receita", d: "Adicionamos por você. Aqui você revisa, edita ou remove cada item." },
+      { act: function () { var n0 = S.rx.length, b = document.querySelector(".afp-dlg [data-save]"); if (b) { b.click(); if (S.rx.length === n0) b.click(); } if (S.rx.length === n0) { var it = todas().filter(function (x) { return !x.minha; })[0]; if (it) { S.rx.push(copia(it.key)); saveRx(); } } simulou = S.rx.length > n0; }, go: "prescrever", sel: ".afp-cart", t: "Pronto, está na receita", d: "Adicionamos por você. Aqui você revisa, edita ou remove cada item." },
       { sel: "#afp-pac", t: "Paciente", d: "Escolha do cadastro ou digite o nome. Ao lado, a prévia com os seus dados e o seu logo." },
       { sel: "#afp-envio", alt: "#afp-print", t: "Concluir", d: "Envie para uma farmácia parceira ou para o paciente (e-mail ou WhatsApp), imprima ou salve em PDF." },
       { sel: ".afp-conta", alt: ".afp-sair", t: "Seu perfil", d: "Dados do consultório e saída da conta. Para rever este tour, use o Início. Pronto!" }
@@ -312,13 +312,15 @@
     }).join("") + '</nav>' + conta + '<p class="afp-aviso">' + ic("escudo", 16) + "<span>Material exclusivo para prescritores habilitados (RDC 67/2007, item 5.14).</span></p></aside>" +
       '<section class="afp-main" id="afp-view"></section></div>';
     S.el.querySelectorAll("[data-tab]").forEach(function (b) {
-      b.addEventListener("click", function () { S.tab = b.getAttribute("data-tab"); S.open = null; render(); window.scrollTo({ top: S.el.getBoundingClientRect().top + scrollY - 90, behavior: "smooth" }); });
+      b.addEventListener("click", function () { var nt = b.getAttribute("data-tab"); if (nt !== S.tab) { S.q = ""; S.f = { esp: null, forma: null, via: null, tag: null, origem: "todas" }; S.lim = 48; } S.tab = nt; S.open = null; render(); window.scrollTo({ top: S.el.getBoundingClientRect().top + scrollY - 90, behavior: "smooth" }); });
     });
     S.el.querySelectorAll("[data-sair]").forEach(function (sair) { sair.addEventListener("click", function () { var b = document.getElementById("pa-sair"); if (b) b.click(); }); });
     var pf = S.el.querySelector("[data-perfil]"); if (pf) pf.addEventListener("click", function () { S.tab = "receituario"; S.open = null; render(); window.scrollTo({ top: S.el.getBoundingClientRect().top + scrollY - 90, behavior: "smooth" }); });
     var v = S.el.querySelector("#afp-view");
     ({ inicio: viewInicio, formulas: viewFormulas, minhas: viewMinhas, laminas: viewLaminas, prescrever: viewPrescrever, pacientes: viewPacientes, farmacias: viewFarmacias, receituario: viewReceituario })[S.tab](v);
     carrinho();
+    var navEl = S.el.querySelector(".afp-side nav"), atv = navEl && navEl.querySelector('[aria-current="true"]');
+    if (atv && navEl.scrollWidth > navEl.clientWidth + 4) navEl.scrollLeft = Math.max(0, atv.offsetLeft - (navEl.clientWidth - atv.offsetWidth) / 2);
     if (S.tab === "inicio" && !S.tourOn && !S.tourVisto && (TOUR_SEMPRE || !lsGet(LS_TOUR, false))) { S.tourVisto = true; setTimeout(tour, 600); }
   }
   function head(t, p, extra) { t = t.replace(/\*(.+?)\*/g, "<em>$1</em>"); return '<header class="afp-vh"><div><h2>' + t + "</h2>" + (p ? "<p>" + p + "</p>" : "") + "</div>" + (extra || "") + "</header>"; }
@@ -337,6 +339,8 @@
     if (m) return m[1] + " " + m[2].toLowerCase();
     m = q.match(/(\d+[.,]?\d*\s*(g|ml|mL))\b/); return m ? m[1] : "";
   }
+  var VIA_AC = { topica: "tópico", topico: "tópico", transdermica: "transdérmico", transdermico: "transdérmico", oftalmica: "oftálmico", oftalmico: "oftálmico", dermica: "dérmico", otologica: "otológico", intravaginal: "intravaginal" };
+  function viaNome(v) { var k = norm(v || ""); return "Uso " + (VIA_AC[k] || (v || "").toLowerCase()); }
   function viaLabel(f) { return f.via ? "Uso " + f.via.toLowerCase().replace(/(ic|ér|érm)a\b/, "$1o").replace(/ica\b/, "ico") : ""; }
   function copia(key) {
     var o = original(key).f;
@@ -376,6 +380,7 @@
         var o = src.f, chips = [];
         tagsUso(o).forEach(function (t) { chips.push('<button type="button" class="afp-tagchip" data-tag="' + esc(t) + '">' + esc(t) + "</button>"); });
         ativos(o).forEach(function (t) { chips.push('<button type="button" class="afp-tagchip afp-tag-at" data-tag="' + esc(t) + '">' + esc(t) + "</button>"); });
+        var vistos = {}; chips = chips.filter(function (c) { var k = norm(c.replace(/<[^>]+>/g, "")); if (vistos[k]) return false; vistos[k] = 1; return true; });
         var rel = relacionadas(item.src, 4);
         return '<div class="afp-relbox"><p class="afp-fg">Relacionado a</p><div class="afp-tags">' + chips.join("") +
           '<button type="button" class="afp-tagchip afp-tag-lam" data-lamtag>' + esc(src.l.titulo) + "</button></div>" +
@@ -404,7 +409,7 @@
     function formaUI() {
       var cur = formaDe(f.forma), box = d.querySelector("#afp-forma");
       box.innerHTML = '<div class="afp-forma-cur">' + foto(cur || "outra", 46) +
-        '<div class="afp-forma-txt"><small>Forma farmacêutica</small><b>' + (esc(f.forma) || "Não informada na lâmina") + "</b>" + (f.via ? "<span>" + esc(viaLabel(f)) + "</span>" : "") + "</div>" +
+        '<div class="afp-forma-txt"><small>Forma farmacêutica</small><b>' + (esc(f.forma) || (modo === "lamina" ? "Não informada na lâmina" : "Não informada")) + "</b>" + (f.via ? "<span>" + esc(viaLabel(f)) + "</span>" : "") + "</div>" +
         (mudou() ? '<button type="button" class="afp-link afp-reset" data-freset title="Voltar para a forma sugerida na lâmina">Redefinir</button>' : "") + '<button type="button" class="afp-ghost" data-ftog>' + (aberto ? "Fechar" : f.forma ? "Alterar" : "Escolher forma") + "</button></div>" +
         (aberto ? '<div class="afp-forma-pick"><div class="afp-two"><label><span>Forma (escreva ou escolha abaixo)</span><input class="afp-in" data-f2="forma" value="' + esc(f.forma) + '"></label>' +
           '<label><span>Via de uso</span><select class="afp-in" data-f2="via"><option value="">Escolha a via</option>' + VIAS.filter(function (o) { return !(ehNutri() && grupoVia(o[0]) === "topica"); }).map(function (o) { return '<option value="' + o[0] + '"' + (grupoVia(f.via) && norm(f.via).indexOf(norm(o[0]).slice(0, 4)) === 0 ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") +
@@ -445,7 +450,7 @@
     }
     posUI();
     d.querySelectorAll("[data-f]").forEach(function (inp) { inp.addEventListener("input", function () { f[inp.getAttribute("data-f")] = inp.value; }); });
-    d.querySelector("[data-addrow]").addEventListener("click", function () { f.componentes.push({ ativo: "", dose: "" }); d.querySelector("#afp-rows").innerHTML = rows(); wireRows(); var ins = d.querySelectorAll('[data-k="ativo"]'); ins[ins.length - 1].focus(); });
+    d.querySelector("[data-addrow]").addEventListener("click", function () { var pos = f.componentes.length; for (var bi = 0; bi < f.componentes.length; bi++) if (isBase(f.componentes[bi].ativo) || /qsp/i.test(f.componentes[bi].dose || "")) { pos = bi; break; } f.componentes.splice(pos, 0, { ativo: "", dose: "" }); d.querySelector("#afp-rows").innerHTML = rows(); wireRows(); var ins = d.querySelectorAll('[data-k="ativo"]'); ins[pos].focus(); });
     d.addEventListener("click", function (e) { if (e.target === d || e.target.closest("[data-close]")) close(); });
     d.addEventListener("input", function (e) { if (e.target.classList) e.target.classList.remove("afp-bad"); });
     var ti = d.querySelector("[data-tags]"); if (ti) ti.addEventListener("input", function () { f.tags = ti.value.split(",").map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean).slice(0, 12); });
@@ -614,7 +619,7 @@
     var ativosF = [];
     if (S.f.esp) ativosF.push(["esp", S.f.esp]);
     if (S.f.forma) ativosF.push(["forma", (FORMA_LIST.filter(function (x) { return x.id === S.f.forma; })[0] || {}).nome]);
-    if (S.f.via) ativosF.push(["via", "Uso " + S.f.via]);
+    if (S.f.via) ativosF.push(["via", viaNome(S.f.via)]);
     if (S.f.tag) ativosF.push(["tag", "#" + S.f.tag]);
     if (S.q) ativosF.push(["q", "“" + S.q + "”"]);
     function sel(id, rot, ops, val) {
@@ -627,7 +632,7 @@
         : head("Fórmulas por *condição*", "Busque por condição, ativo, tag ou nome. Combine filtros para chegar rápido na fórmula certa.",
             '<button class="afp-ghost" data-nova>' + ic("mais", 16) + " Criar fórmula</button>")) +
       '<div class="afp-tools">' +
-      '<label class="afp-search">' + ic("busca", 18) + '<input type="search" list="afp-sug" autocomplete="off" placeholder="Ex.: artrite cúrcuma · enxaqueca · melasma tópico" value="' + esc(S.q) + '">' +
+      '<label class="afp-search">' + ic("busca", 18) + '<input type="search" list="afp-sug" autocomplete="off" placeholder="Ex.: verruga · fibromialgia · cetamina" value="' + esc(S.q) + '">' +
       (S.q ? '<button type="button" class="afp-icbtn" data-limpaq aria-label="Limpar busca">' + ic("x", 16) + "</button>" : "") + "</label>" +
       '<datalist id="afp-sug">' + sugestoes().map(function (t) { return '<option value="' + esc(t) + '">'; }).join("") + "</datalist>" +
       (soMinhas ? "" : '<div class="afp-chips"><button class="afp-chip" aria-pressed="' + !S.f.esp + '" data-e="">Todas as especialidades</button>' +
@@ -636,7 +641,7 @@
       (soMinhas ? "" : '<div class="afp-seg" role="group" aria-label="Origem">' + [["todas", "Todas"], ["laminas", "Das lâminas"], ["minhas", "Minhas (" + nMinhas + ")"]].map(function (o) {
         return '<button class="afp-seg-b" aria-pressed="' + (S.f.origem === o[0]) + '" data-org="' + o[0] + '">' + o[1] + "</button>"; }).join("") + "</div>") +
       sel("forma", "Forma", formas.map(function (fo) { return [fo.id, fo.nome]; }), S.f.forma) +
-      sel("via", "Via", vias.map(function (x) { return [x, "Uso " + x]; }), S.f.via) +
+      sel("via", "Via", vias.map(function (x) { return [x, viaNome(x)]; }), S.f.via) +
       sel("tag", "Tag", topTags().map(function (t) { return [t[0], t[0] + " (" + t[1] + ")"]; }), S.f.tag) +
       sel("ordem", "Ordenar", [["rel", "Relevância"], ["az", "A–Z"], ["lamina", "Por lâmina"]], S.ordem).replace('<option value="">Todas</option>', "") +
       "</div>" +
@@ -767,7 +772,7 @@
     var head = '<header class="rx-head"><div><div class="rx-nome">' + esc(c.nome) + '</div><div class="rx-reg">' + esc([c.registro, c.especialidade].filter(Boolean).join(" · ")) + "</div></div>" +
       (c.logo ? '<img class="rx-logo" alt="" src="' + c.logo + '">' : "") + "</header>" +
       '<div class="rx-pac"><span>Paciente: <b>' + (esc(paciente) || "&nbsp;") + "</b></span><span>" + hoje() + "</span></div>";
-    var fim = '<div class="rx-end"><div class="rx-sign"><div class="rx-qr" title="Reservado para o QR de validação da assinatura digital">' + ic("qr", 34) + "<small>QR de validação<br>assinatura digital</small></div>" +
+    var fim = '<div class="rx-end"><div class="rx-sign">' +
       '<div class="rx-ass"><div class="rx-linha"></div><span>' + esc(c.nome) + (c.registro ? " · " + esc(c.registro) : "") + "</span></div></div></div>";
     var foot = '<footer class="rx-foot"><span>' + esc(c.rodape) + '</span><span class="rx-pg"></span></footer>';
     function pagina() { var p = document.createElement("div"); p.className = "rx-sheet"; p.innerHTML = head + '<div class="rx-body"><ol class="rx-list"></ol></div>' + foot; return p; }
@@ -846,6 +851,7 @@
     v.querySelector("[data-more]").addEventListener("click", function () { S.tab = "formulas"; render(); });
     v.querySelector("[data-clear]").addEventListener("click", function () { if (confirm("Remover todas as fórmulas da receita?")) { S.rx = []; saveRx(); render(); } });
     v.querySelector("#afp-print").addEventListener("click", function () {
+      if (!(S.paciente || "").trim()) { var pi = v.querySelector("#afp-pac"); if (pi) { pi.classList.add("afp-bad"); pi.focus(); } toast("Informe o paciente antes de imprimir"); return; }
       var w = document.getElementById("afp-print-root") || document.body.appendChild(Object.assign(document.createElement("div"), { id: "afp-print-root" }));
       w.innerHTML = folha(S.paciente); registrarReceita("impressa / PDF"); imprimir();
     });
@@ -988,10 +994,10 @@
     var novo = !p; p = p || { id: novoId(), nome: "", cpf: "", nascimento: "", telefone: "", email: "", obs: "", historico: [] };
     var d = modal(novo ? "Novo paciente" : "Editar paciente",
       campo("pc-nome", "Nome completo *", p.nome, 'autocomplete="off"') +
-      '<div class="afp-two">' + campo("pc-cpf", "CPF", cpfFmt(p.cpf), 'inputmode="numeric" placeholder="000.000.000-00"') + campo("pc-nasc", "Data de nascimento", p.nascimento, 'type="date"') + "</div>" +
+      '<div class="afp-two">' + campo("pc-cpf", "CPF", cpfFmt(p.cpf), 'inputmode="numeric" placeholder="000.000.000-00"') + campo("pc-nasc", "Data de nascimento", p.nascimento, 'type="date" min="1900-01-01" max="' + new Date().toISOString().slice(0, 10) + '"') + "</div>" +
       '<div class="afp-two">' + campo("pc-tel", "Telefone / WhatsApp", telFmt(p.telefone), 'type="tel" placeholder="(11) 90000-0000"') + campo("pc-mail", "E-mail", p.email, 'type="email" placeholder="paciente@email.com"') + "</div>" +
       '<label class="afp-full"><span>Observações</span><textarea class="afp-in" id="pc-obs" rows="2" placeholder="Alergias, restrições…">' + esc(p.obs) + "</textarea></label>" +
-      '<p class="afp-hint">' + ic("escudo", 14) + "Os dados do paciente ficam só neste navegador. Nada é enviado ao portal.</p>" +
+      '<p class="afp-hint">' + ic("escudo", 14) + "Os dados do paciente ficam só neste navegador e são apagados ao sair da conta.</p>" +
       '<p class="afp-msg" id="pc-msg"></p>',
       (novo ? "<span></span>" : '<button class="afp-link afp-del" data-del>' + ic("lixo", 16) + " Excluir</button>") +
       '<div class="afp-dlg-fa"><button class="afp-ghost" data-close>Cancelar</button><button class="afp-btn" data-ok>' + ic("ok", 18) + " Salvar paciente</button></div>");
@@ -1000,9 +1006,10 @@
     d.addEventListener("input", function (e) { e.target.classList && e.target.classList.remove("afp-bad"); });
     d.querySelector("[data-ok]").addEventListener("click", function () {
       var v = { nome: g("pc-nome").value.trim(), cpf: soDig(g("pc-cpf").value), nascimento: g("pc-nasc").value, telefone: soDig(g("pc-tel").value), email: g("pc-mail").value.trim(), obs: g("pc-obs").value.trim() };
+      var telRaw = g("pc-tel").value, hojeISO = new Date().toISOString().slice(0, 10);
       var dup = v.cpf && pacientes().some(function (x) { return x.id !== p.id && x.cpf === v.cpf; });
       var regras = [["pc-nome", v.nome.length >= 3, "Informe o nome do paciente."], ["pc-cpf", !v.cpf || cpfOk(v.cpf), "CPF inválido."], ["pc-cpf", !dup, "Já existe um paciente com este CPF."],
-        ["pc-tel", !v.telefone || v.telefone.length >= 10, "Telefone incompleto (com DDD)."], ["pc-mail", !v.email || emailOk(v.email), "E-mail inválido."]];
+        ["pc-tel", !/[A-Za-zÀ-ÿ]/.test(telRaw), "Telefone aceita só números."], ["pc-tel", !v.telefone || v.telefone.length >= 10, "Telefone incompleto (com DDD)."], ["pc-nasc", !v.nascimento || (v.nascimento >= "1900-01-01" && v.nascimento <= hojeISO), "Data de nascimento inválida."], ["pc-mail", !v.email || emailOk(v.email), "E-mail inválido."]];
       var ruim = regras.filter(function (r) { return !r[1]; });
       ruim.forEach(function (r) { g(r[0]).classList.add("afp-bad"); });
       if (ruim.length) { var m = g("pc-msg"); m.className = "afp-msg on"; m.textContent = ruim.map(function (r) { return r[2]; }).join(" "); return; }
@@ -1300,7 +1307,7 @@
   function wirePaciente(v, aoMudar) {
     var pac = v.querySelector("#afp-pac");
     pac.addEventListener("input", function () {
-      S.paciente = pac.value; pac.classList.remove("afp-bad");
+      S.paciente = pac.value; pac.classList.remove("afp-bad"); saveRx();
       var achou = pacientes().filter(function (x) { return norm(x.nome) === norm(pac.value.trim()); })[0], antes = S.pacId;
       S.pacId = achou ? achou.id : null;
       if (antes !== S.pacId) { render(); var n = S.el.querySelector("#afp-pac"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } } else {
@@ -1331,19 +1338,43 @@
   }
 
   /* ---------- lâminas: baixar (PDF) e ampliar ---------- */
+  function jpegDe(url) {
+    return new Promise(function (ok, no) {
+      var im = new Image(); im.onload = function () {
+        var c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight;
+        var x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0);
+        c.toBlob(function (b) { if (!b) return no(); b.arrayBuffer().then(function (ab) { ok({ w: c.width, h: c.height, d: new Uint8Array(ab) }); }); }, "image/jpeg", 0.9);
+      }; im.onerror = no; im.src = url;
+    });
+  }
+  function montarPdf(imgs) {
+    var enc = new TextEncoder(), partes = [], off = 0, xref = [], n = 2 + imgs.length * 3;
+    function add(x) { var b = typeof x === "string" ? enc.encode(x) : x; partes.push(b); off += b.length; }
+    function obj(id, corpo, bin) { xref[id] = off; add(id + " 0 obj\n" + corpo); if (bin) { add(bin); add("\nendstream"); } add("\nendobj\n"); }
+    add("%PDF-1.4\n");
+    var kids = imgs.map(function (_, k) { return (3 + k * 3) + " 0 R"; }).join(" ");
+    obj(1, "<< /Type /Catalog /Pages 2 0 R >>"); obj(2, "<< /Type /Pages /Kids [" + kids + "] /Count " + imgs.length + " >>");
+    imgs.forEach(function (im, k) {
+      var pg = 3 + k * 3, W = 595.28, H = +(W * im.h / im.w).toFixed(2), cs = "q " + W + " 0 0 " + H + " 0 0 cm /I Do Q";
+      obj(pg, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + W + " " + H + "] /Resources << /XObject << /I " + (pg + 1) + " 0 R >> >> /Contents " + (pg + 2) + " 0 R >>");
+      obj(pg + 1, "<< /Type /XObject /Subtype /Image /Width " + im.w + " /Height " + im.h + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + im.d.length + " >>\nstream\n", im.d);
+      obj(pg + 2, "<< /Length " + cs.length + " >>\nstream\n", enc.encode(cs));
+    });
+    var xo = off; add("xref\n0 " + (n + 1) + "\n0000000000 65535 f \n");
+    for (var q = 1; q <= n; q++) add(String(xref[q]).padStart(10, "0") + " 00000 n \n");
+    add("trailer\n<< /Size " + (n + 1) + " /Root 1 0 R >>\nstartxref\n" + xo + "\n%%EOF");
+    return new Blob(partes, { type: "application/pdf" });
+  }
   function baixarLamina(l, btn) {
     var n = l.paginas || 0; if (!n) return;
     btn.disabled = true; var txt = btn.innerHTML; btn.innerHTML = "Preparando…";
-    Promise.all(Array.from({ length: n }, function (_, i) { return pagina(l.n, i + 1); })).then(function (urls) {
-      var w = document.getElementById("afp-print-root") || document.body.appendChild(Object.assign(document.createElement("div"), { id: "afp-print-root" }));
-      w.innerHTML = '<div class="afp-lamprint">' + urls.map(function (u) { return '<img alt="" src="' + u + '">'; }).join("") + "</div>";
-      var imgs = w.querySelectorAll("img");
-      return Promise.all(Array.prototype.map.call(imgs, function (im) { return im.complete ? 0 : new Promise(function (r) { im.onload = im.onerror = r; }); }));
-    }).then(function () {
-      var t = document.title; document.title = "Lâmina técnica — " + l.titulo;
-      imprimir(); setTimeout(function () { document.title = t; }, 1600);
+    Promise.all(Array.from({ length: n }, function (_, i) { return pagina(l.n, i + 1).then(jpegDe); })).then(function (imgs) {
+      var a = document.createElement("a"), u = URL.createObjectURL(montarPdf(imgs));
+      a.href = u; a.download = "Lâmina " + l.n + " - " + (l.titulo || "").split(/\s[–—-]\s/)[0].replace(/[\/:*?"<>|]/g, "").trim() + ".pdf";
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000);
     }).catch(function () { toast("Não foi possível baixar agora"); }).then(function () { btn.disabled = false; btn.innerHTML = txt; });
   }
+
   function ampliar(src, alt) {
     var z = 1, d = modal(alt, '<div class="afp-zoom"><img alt="' + esc(alt) + '" src="' + src + '"></div>',
       '<span></span><div class="afp-dlg-fa"><button class="afp-ghost" data-z="-1" aria-label="Diminuir">−</button><button class="afp-ghost" data-z="0">100%</button><button class="afp-ghost" data-z="1" aria-label="Aumentar">+</button></div>', 1100);

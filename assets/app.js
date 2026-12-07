@@ -34,7 +34,7 @@ if(DEMO){
 
 firebase.initializeApp({apiKey:"AIzaSyAeag91E__CL4f-4pRnKgezvwEasEUnUOY",authDomain:"aformula-institucional.firebaseapp.com",projectId:"aformula-institucional",appId:"1:139838701463:web:9938229ebeed4c545c8ed2"});
 var auth=firebase.auth(), db=firebase.firestore();
-$("pa-sair").addEventListener("click",function(){try{["afp-receituario-v1","afp-receita-v1","afp-tour-v1"].forEach(function(k){localStorage.removeItem(k);});}catch(_){} auth.signOut();});
+$("pa-sair").addEventListener("click",function(){try{Object.keys(localStorage).forEach(function(k){if(k.indexOf("afp-")===0&&k!=="afp-tour-v1")localStorage.removeItem(k);});sessionStorage.clear();}catch(_){} auth.signOut();});
 $("pp-form").addEventListener("submit",function(e){
   e.preventDefault(); var em=$("pp-email").value.trim(), ps=$("pp-pass").value; if(em.toLowerCase()==="teste")em="teste.prescritor@aformulabr.com.br";
   if(!em||!ps)return msg("Preencha e-mail e senha.","err");

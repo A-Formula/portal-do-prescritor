@@ -34,7 +34,7 @@
   }
   aplicarCSS(atual);
 
-  var CSS = "#pp-marca{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9999;display:flex;gap:4px;padding:5px;border-radius:999px;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(15,23,42,.10);box-shadow:0 12px 32px -12px rgba(15,23,42,.35);font:600 13px/1 system-ui,-apple-system,sans-serif}" +
+  var CSS = "body{padding-bottom:72px}body:has(.afp-rxbar){padding-bottom:150px}#pp-marca{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9999;display:flex;gap:4px;padding:5px;border-radius:999px;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(15,23,42,.10);box-shadow:0 12px 32px -12px rgba(15,23,42,.35);font:600 13px/1 system-ui,-apple-system,sans-serif}" +
     "#pp-marca button{all:unset;cursor:pointer;display:flex;align-items:center;gap:7px;padding:9px 14px;min-height:24px;border-radius:999px;color:#475569;white-space:nowrap;transition:background .2s,color .2s}" +
     "#pp-marca button:hover{color:#0f172a}#pp-marca button:focus-visible{outline:2px solid #0f172a;outline-offset:2px}" +
     "#pp-marca button i{width:10px;height:10px;border-radius:50%;flex:none}" +
